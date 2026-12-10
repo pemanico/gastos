@@ -2,7 +2,7 @@
 
 App **pessoal** do Pedro (Ordep) para ver despesas e créditos da conta Millennium BCP por categoria, no telemóvel. Os dados vêm dos alertas por email (Gmail). Fala-se em **português de Portugal**; o Pedro quer respostas diretas, que lhe questionem as ideias e apontem falhas, sem validações desnecessárias.
 
-- Produção: Vercel (projeto estático, sem build; push para `main` publica). URL: por confirmar depois de ligar o repo à Vercel; acrescentar o domínio a `ORIGENS` na Edge Function se não for `gastos*.vercel.app`.
+- Produção: https://gastos-rho-three.vercel.app (Vercel, projeto estático, sem build; push para `main` publica). Supabase Auth: Site URL e Redirect URLs têm de apontar para este domínio, senão os links de recuperação vão para localhost:3000.
 - Repo: `pemanico/gastos` (privado, branch `main`)
 - Supabase: projeto `gburtomzkjdnozatmjds` (eu-west-3, plano gratuito). Mesma org que a Garrafeira (`wybudgeuubkfjvotdhoi`).
 - Utilizador único: registos desligados; o utilizador cria-se no painel (Authentication → Add user). `ingest_dono` só aceita emails se houver exatamente 1 utilizador.
