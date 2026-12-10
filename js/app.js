@@ -91,7 +91,7 @@ root.addEventListener('click',async e=>{
 });
 addEventListener('keydown',e=>{if(e.key==='Escape'&&fichaAberta()){U.draft=null;U.catDraft=null;render()}});
 root.addEventListener('submit',async e=>{const id=e.target.id;if(!['login','recuperar','novapw'].includes(id))return;e.preventDefault();const val=k=>(document.getElementById(k)||{}).value||'';
-  if(id==='login'){authEmail=val('email').trim();authMsg='A entrar…';render();const {error}=await sb.auth.signInWithPassword({email:authEmail,password:val('pw')});authMsg=error?errPT(error.message):'';render();return}
+  if(id==='login'){authEmail=val('email').trim();const pw=val('pw');authMsg='A entrar…';render();const {error}=await sb.auth.signInWithPassword({email:authEmail,password:pw});authMsg=error?errPT(error.message):'';render();return}
   if(id==='recuperar'){authEmail=val('email').trim();authMsg='A enviar…';render();const {error}=await sb.auth.resetPasswordForEmail(authEmail,{redirectTo:location.origin+location.pathname});authMsg=error?'Erro: '+errPT(error.message):'Se '+authEmail+' tiver conta, recebes um link. Abre-o neste dispositivo.';render();return}
   if(id==='novapw'){const p1=val('pw1'),p2=val('pw2');if(p1.length<8){authMsg='Mínimo 8 caracteres.';return render()}if(p1!==p2){authMsg='As duas palavras-passe não coincidem.';return render()}authMsg='A guardar…';render();const {error}=await sb.auth.updateUser({password:p1});if(error)authMsg='Erro: '+errPT(error.message);else{authMsg='';U.pw=false;saveMsg='Palavra-passe guardada'}render()}
 });

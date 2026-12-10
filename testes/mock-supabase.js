@@ -18,7 +18,7 @@
       upsert(r){__calls.push(['upsert',t,r]);return o},insert(r){__calls.push(['insert',t,r]);return o},delete(){__calls.push(['delete',t]);return o},
       then:(a,b)=>p().then(a,b)};return o};
   window.supabase={createClient(){return{
-    auth:{onAuthStateChange(cb){setTimeout(()=>cb('SIGNED_IN',{user:{id:'u',email:'eu@exemplo.pt'}}),0);return{data:{subscription:{unsubscribe(){}}}}},signOut(){__calls.push(['signOut'])},signInWithPassword:async()=>({}),resetPasswordForEmail:async()=>({}),updateUser:async()=>({})},
+    auth:{onAuthStateChange(cb){if(!window.__semSessao)setTimeout(()=>cb('SIGNED_IN',{user:{id:'u',email:'eu@exemplo.pt'}}),0);return{data:{subscription:{unsubscribe(){}}}}},signOut(){__calls.push(['signOut'])},signInWithPassword:async(c)=>{__calls.push(['login',c]);return{}},resetPasswordForEmail:async()=>({}),updateUser:async()=>({})},
     from(t){return q(t,T[t]||[])},
     rpc(n){__calls.push(['rpc',n]);return q('rpc','a'.repeat(64))},
     functions:{invoke:async(n,{body})=>{__calls.push(['fn',body]);return{data:{movimentos:4,recebidos:4,tipos:{}}}}}

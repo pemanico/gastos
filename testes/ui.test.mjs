@@ -12,6 +12,7 @@ async function abrir(w, opts = {}) {
   const page = await browser.newPage({ viewport: { width: w, height: 900 }, colorScheme: opts.escuro ? 'dark' : 'light' });
   const erros = []; page.on('pageerror', e => erros.push(String(e)));
   if (opts.semSinc) await page.addInitScript(() => { window.__semSinc = true });
+  if (opts.semSessao) await page.addInitScript(() => { window.__semSessao = true });
   await page.route('**/*', async r => {
     const u = r.request().url();
     if (u.includes('supabase-js')) return r.fulfill({ path: path.join(REPO, 'testes/mock-supabase.js'), contentType: 'application/javascript' });
@@ -88,6 +89,15 @@ async function abrir(w, opts = {}) {
   const { page, erros } = await abrir(400, { demo: true });
   ok(/Demonstração/.test(await page.innerText('body')), 'modo de demonstração');
   ok(erros.length === 0, 'sem erros (demo): ' + erros.join(' | '));
+}
+// 3b. Login: a palavra-passe escrita tem de chegar à Supabase (bug: o render apagava o campo antes de o ler)
+{
+  const { page, erros } = await abrir(400, { semSessao: true });
+  await page.fill('#email', 'eu@exemplo.pt'); await page.fill('#pw', 'Segredo-123');
+  await page.click('#login button[type=submit]'); await page.waitForTimeout(200);
+  const l = (await page.evaluate(() => __calls)).find(c => c[0] === 'login');
+  ok(l && l[1].password === 'Segredo-123' && l[1].email === 'eu@exemplo.pt', 'login envia email e palavra-passe escritos');
+  ok(erros.length === 0, 'sem erros (login): ' + erros.join(' | '));
 }
 // 4. Nomes globais que colidem com window
 {
