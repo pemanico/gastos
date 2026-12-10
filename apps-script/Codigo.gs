@@ -20,6 +20,11 @@ function instalar() {
   Logger.log('Instalado: corre de hora a hora.');
 }
 
+// Opcional: importa só desde 1 de dezembro de 2026 (muda a data se quiseres outro início).
+function importarDezembro() {
+  enviar_(lerEmails_(PESQUISA + ' after:2026/12/01', 0, 300), 'historico');
+}
+
 // Opcional: importa todo o histórico (até ~2010). Faz 300 emails por execução e agenda-se a si próprio até acabar.
 function importarHistorico() {
   const p = PropertiesService.getScriptProperties();
