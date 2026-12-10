@@ -1,0 +1,81 @@
+/*
+VOZ: caderno de contas pessoal — calmo, factual, sem alarmismo.
+COR e TIPO: verde-petróleo #123b3a dominante, papel #f4f2ec, âmbar #e0a43a de acento; despesas a tinta, créditos a verde. Fraunces + Inter Tight.
+LAYOUT: faixa no topo com o mês e três números; por baixo, barras por categoria e os movimentos; ficha em painel por baixo (telemóvel) ou lateral.
+*/
+:root{color-scheme:light dark;--bg:light-dark(#f4f2ec,#0e1514);--panel:light-dark(#fff,#16201f);--ink:light-dark(#152120,#e8efed);--mute:light-dark(#5e6b69,#9aaaa7);--rule:light-dark(#e0ddd4,#2a3836);--brand:#123b3a;--brand2:#0b2827;--amber:#e0a43a;--neg:light-dark(#152120,#e8efed);--pos:light-dark(#17703f,#7fd19f);--warn:light-dark(#a3401c,#f0a083)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Inter Tight",system-ui,sans-serif;overflow-x:clip}
+.wrap{max-width:980px;margin:0 auto;padding:0 max(4vw,14px)}
+h1{font:700 clamp(28px,5vw,42px)/1.05 Fraunces,Georgia,serif;margin:0}
+h2{font:500 22px/1.2 Fraunces,Georgia,serif;margin:22px 0 8px}
+button{font:inherit;cursor:pointer;min-height:44px;padding:8px 16px;border-radius:10px;border:1px solid var(--brand);background:var(--brand);color:#f4f2ec}
+button.ghost{background:transparent;color:inherit;border-color:var(--rule)}
+button:disabled{opacity:.5;cursor:default}
+input,select,textarea{font:inherit;color:inherit;background:var(--panel);border:1px solid var(--rule);border-radius:10px;padding:10px 12px;min-height:44px;width:100%}
+label{display:block;font-size:14px;color:var(--mute);margin:10px 0 4px}
+label>input,label>select,label>textarea{margin-top:4px;color:var(--ink)}
+.note{color:var(--mute);font-size:14px}
+.band{background:linear-gradient(180deg,var(--brand),var(--brand2));color:#f4f2ec;padding:18px 0 22px;padding-top:max(18px,env(safe-area-inset-top))}
+.band .linha1{display:flex;align-items:center;gap:10px;justify-content:space-between}
+.band .save{font-size:13px;opacity:.75}
+.mes{display:flex;align-items:center;gap:6px;margin:14px 0 6px}
+.mes button{background:transparent;border:1px solid rgba(255,255,255,.25);color:inherit;min-width:44px;padding:4px 10px}
+.mes b{font:500 22px Fraunces,Georgia,serif;flex:1;text-align:center}
+.nums{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:10px}
+.num{background:rgba(0,0,0,.2);border-radius:12px;padding:10px 12px;border:0;text-align:left;color:inherit;min-height:0}
+.num b{display:block;font:600 clamp(18px,4.6vw,26px)/1.2 "Inter Tight",sans-serif;font-variant-numeric:tabular-nums}
+.num span{font-size:12px;opacity:.8}
+.num.pos b{color:#9fe3b9}
+.aviso{background:var(--panel);border:1px solid var(--rule);border-left:4px solid var(--amber);border-radius:10px;padding:10px 14px;margin:14px 0;font-size:14px}
+.aviso.mau{border-left-color:var(--warn)}
+.cats{display:grid;gap:6px;margin-top:6px}
+.cat{display:grid;grid-template-columns:1fr auto;gap:2px 10px;align-items:center;background:var(--panel);border:1px solid var(--rule);border-radius:10px;padding:10px 12px;color:inherit;text-align:left;min-height:0}
+.cat .barra{grid-column:1/-1;height:6px;border-radius:3px;background:var(--rule);overflow:hidden}
+.cat .barra i{display:block;height:100%;border-radius:3px}
+.cat .v{font-variant-numeric:tabular-nums;font-weight:600}
+.cat small{color:var(--mute);font-size:12px;grid-column:1/-1}
+.dot{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:8px;vertical-align:0}
+.lista{list-style:none;margin:6px 0;padding:0;border-top:1px solid var(--rule)}
+.mov{display:grid;grid-template-columns:1fr auto;gap:0 12px;padding:10px 4px;border-bottom:1px solid var(--rule);cursor:pointer;background:none;color:inherit;border-left:0;border-right:0;border-top:0;border-radius:0;width:100%;text-align:left;min-height:0}
+.mov .t{font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.mov .s{font-size:13px;color:var(--mute);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.mov .v{font-variant-numeric:tabular-nums;font-weight:600;text-align:right;color:var(--neg)}
+.mov .v.pos{color:var(--pos)}
+.mov.fora .v{color:var(--mute);text-decoration:line-through}
+.pill{display:inline-block;font-size:11px;padding:1px 7px;border-radius:99px;border:1px solid var(--rule);color:var(--mute);margin-left:6px;vertical-align:1px}
+.pill.prev{border-color:var(--amber);color:light-dark(#8a5a07,#e0a43a)}
+.dia{font-size:12px;color:var(--mute);text-transform:uppercase;letter-spacing:.04em;padding:12px 4px 2px}
+.cabv{position:sticky;top:0;z-index:5;background:var(--bg);border-bottom:1px solid var(--rule);padding-top:env(safe-area-inset-top)}
+.cabv .wrap{display:flex;align-items:center;gap:8px;min-height:56px}
+.cabv button{background:transparent;color:inherit;border:0;font-size:26px;padding:0 10px;min-width:44px}
+.cabv h2{margin:0;flex:1;font-size:20px}
+.ferr{display:flex;gap:8px;flex-wrap:wrap;margin:12px 0}
+.ferr input,.ferr select{flex:1 1 160px;width:auto}
+.chips{display:flex;gap:6px;overflow-x:auto;padding:4px 0 8px;scrollbar-width:none}
+.chip{background:var(--panel);color:inherit;border:1px solid var(--rule);border-radius:99px;padding:6px 12px;min-height:36px;white-space:nowrap;font-size:14px}
+.chip[aria-pressed=true]{background:var(--brand);color:#f4f2ec;border-color:var(--brand)}
+.sheet{position:fixed;inset:0;background:rgba(0,0,0,.4);z-index:20;display:flex;align-items:flex-end;justify-content:center}
+.sheet .pn{background:var(--bg);width:min(560px,100%);max-height:92vh;overflow:auto;border-radius:16px 16px 0 0;padding:18px max(4vw,16px) calc(24px + env(safe-area-inset-bottom))}
+@media(min-width:761px){.sheet{align-items:center}.sheet .pn{border-radius:16px}}
+.pn .big{font:600 32px "Inter Tight",sans-serif;font-variant-numeric:tabular-nums;margin:4px 0}
+.pn dl{display:grid;grid-template-columns:auto 1fr;gap:4px 14px;font-size:14px;margin:10px 0}
+.pn dt{color:var(--mute)}.pn dd{margin:0;overflow-wrap:anywhere}
+.acts{display:flex;gap:8px;flex-wrap:wrap;margin-top:16px}
+.chk{display:flex;gap:10px;align-items:flex-start;color:var(--ink);font-size:15px}
+.chk input{width:22px;height:22px;min-height:0;flex:none;margin-top:2px}
+pre.code{background:var(--panel);border:1px solid var(--rule);border-radius:10px;padding:12px;font-size:12px;overflow:auto;max-height:240px;white-space:pre}
+.authbox{max-width:420px;margin:30px auto;background:var(--panel);border:1px solid var(--rule);border-radius:14px;padding:20px}
+.nav{position:fixed;left:0;right:0;bottom:0;z-index:10;display:none;background:var(--panel);border-top:1px solid var(--rule);padding-bottom:env(safe-area-inset-bottom)}
+.nav button{flex:1;background:none;border:0;color:var(--mute);display:flex;flex-direction:column;align-items:center;gap:2px;font-size:11px;padding:6px 0;border-radius:0}
+.nav button svg{width:24px;height:24px}
+.nav button[aria-current=true]{color:var(--ink)}
+.nav button.add{flex:none;width:56px;height:56px;margin:-14px 8px 0;border-radius:50%;background:var(--brand);color:#f4f2ec;border:3px solid var(--bg)}
+body.comnav{padding-bottom:calc(80px + env(safe-area-inset-bottom))}
+body.comnav .nav{display:flex}
+.vazio{padding:30px 0;text-align:center;color:var(--mute)}
+.regra{background:var(--panel);border:1px solid var(--rule);border-radius:10px;padding:10px 12px;margin:6px 0;display:flex;gap:10px;align-items:center}
+.regra div{flex:1;font-size:14px}
+.regra button{min-height:36px;padding:4px 10px}
+a{color:light-dark(#0f5c5a,#7fd1c9)}

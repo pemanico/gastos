@@ -1,0 +1,59 @@
+# Gastos — contexto para continuar o trabalho
+
+App **pessoal** do Pedro (Ordep) para ver despesas e créditos da conta Millennium BCP por categoria, no telemóvel. Os dados vêm dos alertas por email (Gmail). Fala-se em **português de Portugal**; o Pedro quer respostas diretas, que lhe questionem as ideias e apontem falhas, sem validações desnecessárias.
+
+- Produção: Vercel (projeto estático, sem build; push para `main` publica). URL: por confirmar depois de ligar o repo à Vercel; acrescentar o domínio a `ORIGENS` na Edge Function se não for `gastos*.vercel.app`.
+- Repo: `pemanico/gastos` (privado, branch `main`)
+- Supabase: projeto `gburtomzkjdnozatmjds` (eu-west-3, plano gratuito). Mesma org que a Garrafeira (`wybudgeuubkfjvotdhoi`).
+- Utilizador único: registos desligados; o utilizador cria-se no painel (Authentication → Add user). `ingest_dono` só aceita emails se houver exatamente 1 utilizador.
+- Arquitetura copiada da Garrafeira: `docs/ARQUITETURA.md`.
+
+## Fluxo dos dados
+Gmail → **Google Apps Script** na conta do Pedro (de hora a hora; `apps-script/Codigo.gs`) → POST para a Edge Function `gastos` com `x-ingest-token` → emails em bruto em `emails` + movimentos em `movimentos` → app.
+- Porquê Apps Script e não OAuth na função: um refresh token do Gmail guardado na Supabase lê o Gmail todo se vazar; o código do Apps Script só deixa injetar movimentos. E não há projeto GCP nem renovação de tokens.
+- A app mostra o código do Apps Script já preenchido (Conta → Ligar o Gmail): lê `apps-script/Codigo.gs` do próprio site e troca `__URL__`, `__ANON__` e `__CODIGO__` (RPC `ingest_token`, só para o dono).
+- O Apps Script envia sempre um pedido, mesmo sem emails: cada pedido grava uma linha em `sincronizacoes`, e a app avisa se a última tiver mais de 36 h. Este tráfego também evita que a Supabase gratuita pause o projeto.
+- `importarHistorico()` no Apps Script: envia tudo (desde ~2010) em blocos de 300 conversas, agendando-se a si próprio.
+
+## Arquitetura
+| Peça | O quê |
+|---|---|
+| `index.html` | Casca: head, `#root`, scripts por ordem. supabase-js 2.45.4 UMD (jsdelivr). PWA sem service worker. |
+| `css/app.css` | Todo o CSS; tema claro/escuro (`light-dark`, `[data-theme]`, `localStorage` `gastos-tema`). |
+| `js/*.js` | Scripts clássicos, âmbito global, **a ordem importa**: `estado` (utilitários, `M`, `S`, `U`) → `nuvem` (Supabase, `toRow`/`fromRow`, `carregar`, `chamar`, `reprocessar`, login, `demo()`) → `servicos` (`conta`, `cobrado`, `previstoFuturo`, `resumo`, `regraDe`, `guardarMov`) → `vistas` (`vInicio`, `vTop`, `linha`, `VISTAS`, `vNav`, tema) → `ficha` (`vSheet`, categoria, `gerarScript`, `exportarCSV`) → `app` (render, histórico, eventos, sessão — último). |
+| `config.js` | URL + anon key. Vazio = modo de demonstração com dados inventados. |
+| `supabase/schema.sql` | Esquema completo e idempotente. |
+| `supabase/functions/gastos/` | `index.ts` (HTTP, ingestão, `reprocessar`), `logica.ts` (parser e regras, lógica pura). |
+| `apps-script/Codigo.gs` | Script do Gmail (modelo com marcadores). |
+
+### Base de dados (RLS "do próprio" em tudo)
+- `categorias`: nome, `grupo` (`despesa` | `credito` | `fora` = fora dos totais, ex.: transferência interna), cor, ordem. Semeadas pelo trigger `semear_utilizador` em `auth.users` (função `semear`).
+- `regras`: `campo` (contraparte | descritivo | iban | qualquer), `operador` (contem | termina | igual), `padrao`, `sinal`, `min`/`max` (valor absoluto), `prioridade` (menor ganha), `categoria_id`. Sem acentos e sem maiúsculas na comparação. Regras iniciais: IBANs das contas próprias (fins `6432305` e `4396194`) → Transferência interna; Gold Energy/EDP, DIGI/MEO, Solinca, Sindicato, comissões.
+- `emails`: em bruto, escritos só pela função (RLS só select). `tipo`: credito_transf, transf_enviada, transf_agendada, debito_direto, saldo, antigo, mbway, ignorado, desconhecido. O corpo dos alertas do banco é guardado sem o aviso legal.
+- `movimentos`: `montante` com sinal (negativo = despesa), `estado` (efetivo | previsto | cancelado | duplicado), `categoria_manual` (a categoria posta à mão ganha sempre às regras), `gmail_id` (único; nulo nos postos à mão), `origem` (millennium | mbway | manual | csv).
+- `sincronizacoes`: uma linha por pedido do Apps Script.
+- Vault `gastos_ingest`: código do Apps Script. `ingest_dono(t)` (só service_role) valida-o e devolve o utilizador; `ingest_token()` mostra-o ao dono.
+
+### Regras de negócio
+- Aviso de débito direto = **previsto** na data de cobrança. O banco não manda alerta da cobrança: depois da data conta como cobrado ("cobrança presumida"), a não ser que se marque "Não foi cobrado" (`cancelado`).
+- Categoria do grupo `fora`, `cancelado` e `duplicado` não contam nos totais.
+- Reprocessar (`acao: reprocessar`) volta a ler todos os `emails` com o parser e as regras atuais; mantém categoria manual, `cancelado`/`duplicado` e nota.
+- "Aplicar a movimentos parecidos" cria uma regra (prioridade 40) pela contraparte (sem "S.A") ou pelo fim do IBAN e reprocessa.
+
+### Edge Function `gastos` (verify_jwt = true; o Apps Script manda a anon key + `x-ingest-token`)
+- Com `x-ingest-token`: `{ emails: [{ id, de, assunto, data, corpo }], origem }` (até 200) → grava e devolve `{ recebidos, novos, movimentos, tipos }`.
+- Com sessão: `{ acao: "reprocessar" }`.
+- `ORIGENS` (secret opcional) para CORS; por omissão aceita `https://gastos*.vercel.app` e localhost:8000.
+
+## Como trabalhar aqui
+- Commits: `git -c user.name="Claude" -c user.email="noreply@anthropic.com" commit` com os trailers pedidos na sessão; push `git -c push.negotiate=true push origin main`.
+- Deploy da função pelo conector Supabase (`deploy_edge_function`, nome `gastos`, entrypoint `index.ts`, verify_jwt true) **com os 2 ficheiros** (index.ts, logica.ts).
+- Migrações pelo conector (`apply_migration`) e o mesmo SQL em `supabase/schema.sql`. O conector pede confirmação ao Pedro quando há `drop`.
+- Testes sem rede: `node --experimental-strip-types testes/logica.test.mjs` (parser com amostras reais anonimizadas); `for f in js/*.js; do node --check $f; done`; UI: `NODE_PATH=$(npm root -g) node testes/ui.test.mjs` (Playwright + Chrome, mock do supabase-js em `testes/mock-supabase.js`, capturas em /tmp/gastos-capturas).
+- O container das sessões Claude não chega a `*.supabase.co` por HTTP: testar a função a partir da base de dados (`net.http_post`) ou pelos logs.
+
+## Pendentes / decisões
+- **Cobertura**: desde 2022 o Millennium não manda alertas de compras com cartão nem levantamentos. Alertas de cartão ativados a 10/12/2026; formato ainda desconhecido. Quando chegar um, aparece em "Emails não percebidos": acrescentar o padrão em `logica.ts` + teste, publicar a função e reprocessar. Plano B: importar o extrato CSV (origem `csv`, ainda por fazer).
+- MB WAY: só se viu `operationType` 101 (transferência enviada). Falta confirmar recebidas, compras e se o banco manda também um alerta da mesma operação (se mandar, marcar um como duplicado; dedupe automático por fazer).
+- Créditos de transferência não dizem quem pagou: salário vs. reembolso só com regra por valor (ex.: crédito ≥ 1.500 € → Salário).
+- Ativar "leaked password protection" na Auth.
