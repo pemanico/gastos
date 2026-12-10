@@ -75,6 +75,11 @@ t("MB WAY: recebida é crédito; código de confirmação é ignorado", () => {
   assert.equal(r.mov.montante, 1);
   assert.equal(lerEmail({ ...MBW, assunto: "Código de confirmação do seu e-mail no MB WAY", corpo: "123456" }).tipo, "ignorado");
 });
+t("MB WAY: texto simples do Apps Script (getPlainBody)", () => {
+  const corpo = "\n[image: Logo] Comprovativo Digital\n\nComprovativo referente à transferência realizada com a aplicação MB WAY a 10 \nde Dezembro de 2026 - 18:54.\nEnviado de PT50 0033 **** **** **** *28 05\nPara +351 910 000 000\nTitular da conta destino MARIA EXEMPLO\nMensagem Teste\nData 10/12/2026\nValor 1 €\nOperação Transferência realizada\n\nEste comprovativo foi enviado via aplicação MB WAY. Para qualquer \nesclarecimento contacte-nos através do endereço de e-mail mbway@sibs.pt\n\n" + B64 + "\n";
+  const r = lerEmail({ ...MBW, corpo });
+  assert.equal(r.mov.contraparte, "MARIA EXEMPLO"); assert.equal(r.mov.montante, -1); assert.equal(r.mov.descritivo, "MB WAY · Transferência realizada · Teste");
+});
 t("regras e categorias", () => {
   const cats = [{ id: "int", nome: "Transferência interna", grupo: "fora" }, { id: "gin", nome: "Saúde e ginásio", grupo: "despesa" }, { id: "od", nome: "Outras despesas", grupo: "despesa" }, { id: "oc", nome: "Outros créditos", grupo: "credito" }, { id: "sal", nome: "Salário", grupo: "credito" }];
   const regras = [{ campo: "iban", operador: "termina", padrao: "6305", categoria_id: "int", prioridade: 10 }, { campo: "contraparte", operador: "contem", padrao: "solinca", categoria_id: "gin" }, { campo: "qualquer", operador: "contem", padrao: "", sinal: "credito", min: 1500, categoria_id: "sal" }];

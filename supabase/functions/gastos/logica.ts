@@ -82,7 +82,11 @@ export function jsonMBWay(corpo: string): Record<string, unknown> | null {
   }
   return null;
 }
-const campoTabela = (t: string, nome: string) => { const m = t.match(new RegExp("\\|?\\s*" + nome + "\\s*\\|\\s*([^|\\n]+?)\\s*\\|")) || t.match(new RegExp(nome + "\\s*[:\\n]\\s*([^\\n|]+)")); return m ? espacos(m[1]) : ""; };
+// Campo do comprovativo. Três formatos vistos: tabela com "|" (API do Gmail), "Nome: valor" e "Nome valor" numa linha (getPlainBody do Apps Script).
+const campoTabela = (t: string, nome: string) => {
+  const m = t.match(new RegExp("\\|\\s*" + nome + "\\s*\\|\\s*([^|\\n]+?)\\s*\\|")) || t.match(new RegExp("(?:^|\\n)[ \\t]*" + nome + "[ \\t]*:?[ \\t]+([^\\n|]+)"));
+  return m ? espacos(m[1]) : "";
+};
 
 function mbway(e: Email): Resultado {
   if (!/comprovativo/i.test(e.assunto)) return { tipo: "ignorado", motivo: "Email MB WAY que não é comprovativo" };
