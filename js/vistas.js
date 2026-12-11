@@ -25,13 +25,24 @@ function avisos(){
     if(!s)h+='<div class="aviso mau">O Gmail ainda não está ligado. <button class="ghost" data-act="ir-gmail" style="min-height:32px;padding:2px 10px">Ligar o Gmail</button></div>';
     else if(h36)h+='<div class="aviso mau">O Gmail não sincroniza desde '+esc(dataPT(s.em))+'. Vê o Apps Script (Execuções). <button class="ghost" data-act="ir-gmail" style="min-height:32px;padding:2px 10px">Ver</button></div>';
   }
+  for(const x of S.extratos.filter(x=>!x.verificado))h+='<div class="aviso mau">O extrato '+esc(x.nome||'')+(x.ate?' (até '+esc(dataPT(x.ate))+')':'')+' não bate certo e não foi usado: '+esc((x.erros||[])[0]||'formato desconhecido')+'</div>';
   if(S.emails.length)h+='<div class="aviso">'+S.emails.length+' email(s) do banco que a app não percebeu (pode ser o formato novo dos alertas de cartão). <button class="ghost" data-act="ir-desconhecidos" style="min-height:32px;padding:2px 10px">Ver</button></div>';
   return h;
 }
 
+// Um mês está "fechado" quando há um Extrato Combinado verificado que o cobre (o extrato começa no 1.º dia útil).
+function extratoDoMes(mes){
+  const n=new Date(+mes.slice(0,4),+mes.slice(5,7),0).getDate(),dia=d=>mes+'-'+String(d).padStart(2,'0');
+  return S.extratos.find(x=>x.verificado&&x.de&&x.ate&&x.de<=dia(4)&&x.ate>=dia(n-2))||null;
+}
+function fonteMes(mes){
+  if(!CLOUD)return '';
+  const x=extratoDoMes(mes);
+  return x?'<p class="fonte ok">Fechado com o Extrato Combinado</p>':'<p class="fonte">Provisório: só alertas. As compras com cartão entram com o extrato do mês.</p>';
+}
 function vTop(r){
   return '<div class="band"><div class="wrap"><div class="linha1"><h1>Gastos</h1><span class="save">'+esc(saveMsg)+'</span></div>'+
-    '<div class="mes"><button data-act="mesant" aria-label="Mês anterior">‹</button><b>'+esc(nomeMes(U.mes))+'</b><button data-act="messeg" aria-label="Mês seguinte"'+(U.mes>=mesDe(hoje())?' disabled':'')+'>›</button></div>'+
+    '<div class="mes"><button data-act="mesant" aria-label="Mês anterior">‹</button><b>'+esc(nomeMes(U.mes))+'</b><button data-act="messeg" aria-label="Mês seguinte"'+(U.mes>=mesDe(hoje())?' disabled':'')+'>›</button></div>'+fonteMes(U.mes)+
     '<div class="nums"><button class="num" data-act="lista-desp"><b>'+eur0(r.desp)+'</b><span>despesas</span></button><button class="num pos" data-act="lista-cred"><b>'+eur0(r.cred)+'</b><span>créditos</span></button><div class="num"><b>'+(r.saldo<0?'−':'')+eur0(Math.abs(r.saldo))+'</b><span>saldo do mês</span></div></div>'+
     '</div></div>';
 }
@@ -44,7 +55,7 @@ function barras(r,sinal){
 }
 function vInicio(){
   const r=resumo(U.mes),fut=S.movs.filter(m=>previstoFuturo(m)).sort((a,b)=>a.data.localeCompare(b.data));
-  const ult=S.movs.filter(m=>mesDe(m.data)===U.mes).slice(0,8);
+  const ult=S.movs.filter(m=>mesDe(m.data)===U.mes&&m.estado!=='duplicado').slice(0,8);
   return vTop(r)+'<div class="wrap">'+avisos()+
     (fut.length?'<h2>Previstos</h2><p class="note">Avisos de débito direto ainda por cobrar: '+eur(-fut.reduce((s,m)=>s+m.montante,0))+'.</p>'+lista(fut,false):'')+
     '<h2>Despesas por categoria</h2>'+barras(r,-1)+
@@ -63,15 +74,16 @@ const lista=(l,porDia)=>{if(!porDia)return '<ul class="lista">'+l.map(linha).joi
 
 function filtrados(){
   const q=U.q.trim().toLowerCase();
-  return S.movs.filter(m=>(!U.mes||U.mesTodos||mesDe(m.data)===U.mes)&&(!U.cat||(U.cat==='_d'?!m.cat&&m.montante<0:U.cat==='_c'?!m.cat&&m.montante>0:U.cat==='+'?m.montante>0:U.cat==='-'?m.montante<0:m.cat===U.cat))&&
+  return S.movs.filter(m=>(U.verDup||m.estado!=='duplicado')&&(!U.mes||U.mesTodos||mesDe(m.data)===U.mes)&&(!U.cat||(U.cat==='_d'?!m.cat&&m.montante<0:U.cat==='_c'?!m.cat&&m.montante>0:U.cat==='+'?m.montante>0:U.cat==='-'?m.montante<0:m.cat===U.cat))&&
     (!q||[m.desc,m.contra,m.iban,m.nota,(catDe(m)||{}).nome,String(Math.abs(m.montante)).replace('.',',')].join(' ').toLowerCase().includes(q)));
 }
 const VISTAS={
   movimentos(){
     const l=filtrados(),tot=l.filter(conta).reduce((s,m)=>s+m.montante,0);
+    const nDup=S.movs.filter(m=>m.estado==='duplicado'&&(U.mesTodos||mesDe(m.data)===U.mes)).length;
     const chips=[['','Todas'],['-','Despesas'],['+','Créditos']].concat(S.cats.map(c=>[c.id,c.nome]));
     return cabV('Movimentos')+'<div class="wrap"><div class="ferr"><input type="search" id="q" placeholder="Procurar entidade, descritivo, valor…" value="'+esc(U.q)+'" aria-label="Procurar"></div>'+
-      '<div class="chips"><button class="chip" data-act="mestodos" aria-pressed="'+!!U.mesTodos+'">Todos os meses</button>'+(U.mesTodos?'':'<button class="chip" aria-pressed="true" data-act="mesant">‹</button><button class="chip" aria-pressed="true" disabled>'+esc(nomeMes(U.mes))+'</button><button class="chip" aria-pressed="true" data-act="messeg"'+(U.mes>=mesDe(hoje())?' disabled':'')+'>›</button>')+'</div>'+
+      '<div class="chips"><button class="chip" data-act="mestodos" aria-pressed="'+!!U.mesTodos+'">Todos os meses</button>'+(U.mesTodos?'':'<button class="chip" aria-pressed="true" data-act="mesant">‹</button><button class="chip" aria-pressed="true" disabled>'+esc(nomeMes(U.mes))+'</button><button class="chip" aria-pressed="true" data-act="messeg"'+(U.mes>=mesDe(hoje())?' disabled':'')+'>›</button>')+(nDup||U.verDup?'<button class="chip" data-act="verdup" aria-pressed="'+!!U.verDup+'">Duplicados ('+nDup+')</button>':'')+'</div>'+
       '<div class="chips">'+chips.map(([k,n])=>'<button class="chip" data-fcat="'+esc(k)+'" aria-pressed="'+(U.cat===k)+'">'+esc(n)+'</button>').join('')+'</div>'+
       '<p class="note">'+l.length+' movimento'+(l.length===1?'':'s')+' · total que conta: '+(tot<0?'−':'+')+eur(Math.abs(tot))+'</p>'+(l.length?lista(l,true):'<p class="vazio">Nada encontrado.</p>')+'</div>';
   },

@@ -136,3 +136,120 @@ export function categorizar(m: Mov, regras: Regra[], cats: Categoria[]): string 
   const nome = m.montante >= 0 ? "Outros créditos" : "Outras despesas";
   return (cats.find((c) => c.nome === nome) || {}).id || null;
 }
+
+/* ---------- Extrato Combinado (PDF mensal do Millennium) ----------
+   Recebe os pedaços de texto do PDF com a posição (pdf.js: página, x, y) e devolve os movimentos da conta à ordem
+   (a 1.ª conta do extrato, a do cabeçalho). As outras contas (ex.: poupança "Apparte") são ignoradas.
+   Colunas pela posição x: DEBITO ~330–415, CREDITO ~415–500, SALDO ≥500. Milhares vêm num pedaço à parte ("1" + "525.97").
+   O descritivo fica ~1 ponto acima da linha com as datas ("MM.DD MM.DD"), por isso juntam-se linhas a menos de 2 pontos. */
+export type Pedaco = { p: number; x: number; y: number; s: string };
+export type Extrato = { conta: string; de: string; ate: string; saldo_ini: number | null; saldo_fim: number | null; movs: Mov[]; verificado: boolean; erros: string[] };
+
+const numExtrato = (partes: string[]) => {
+  const t = partes.join("").replace(/\s/g, "");
+  if (!/\d/.test(t)) return null;
+  const neg = /-$/.test(t);
+  const v = parseFloat(t.replace(/-$/, "").replace(/,/g, ""));
+  return isNaN(v) ? null : Math.round((neg ? -v : v) * 100) / 100;
+};
+const c2 = (v: number) => Math.round(v * 100) / 100;
+
+// Tipo e entidade a partir do descritivo do extrato.
+export function descritivoExtrato(d: string, credito: boolean): { tipo: string; contraparte: string } {
+  const t = espacos(d);
+  let m: RegExpMatchArray | null;
+  if ((m = t.match(/^COMPRA\s+\d{4}\s+(.+)$/i))) return { tipo: "compra", contraparte: espacos(m[1].replace(/\bCONTACTLESS\b/i, "")) };
+  if ((m = t.match(/^DD\s+(.+?)(?:\s+-)?(?:\s+\d{5,}.*)?$/i))) return { tipo: "debito_direto", contraparte: m[1] };
+  if ((m = t.match(/^MBW\s+(?:\d{4}\s+)?(.+?)(?:\s+\d{6,}.*)?$/i))) return { tipo: "mbway", contraparte: m[1] };
+  if ((m = t.match(/^LEV(?:ANTAMENTO)?\s+(?:ATM\s+)?(?:\d{4}\s+)?(.+)$/i))) return { tipo: "levantamento", contraparte: m[1] };
+  if ((m = t.match(/^TRF\.?\s+(?:P\/O|P\/|DE)\s+(.+)$/i))) return { tipo: credito ? "transf_recebida" : "transf_enviada", contraparte: m[1] };
+  if ((m = t.match(/^TRANSFERENCIA\s*-?\s*(.*)$/i))) return { tipo: credito ? "transf_recebida" : "transf_enviada", contraparte: m[1] };
+  if ((m = t.match(/^PAG\s+BXVAL-?\s+(?:\d{4}\s+)?(.+)$/i))) return { tipo: "pagamento", contraparte: m[1] };
+  if ((m = t.match(/^PAGSERV\s+(.+?)(?:\s+[\d/]{6,}.*)?$/i))) return { tipo: "pagamento", contraparte: m[1] };
+  if (/^(COM\.|COMISS|IMPOSTO|CUSTO DE SERVICO|JUROS)/i.test(t)) return { tipo: "comissao", contraparte: "" };
+  return { tipo: credito ? "credito" : "outro", contraparte: "" };
+}
+
+export function lerExtrato(pedacos: Pedaco[]): Extrato {
+  const ord = pedacos.filter((o) => o && String(o.s).trim()).slice().sort((a, b) => a.p - b.p || b.y - a.y || a.x - b.x);
+  // Linhas: pedaços da mesma página a menos de 2 pontos de altura do 1.º da linha.
+  const linhas: Pedaco[][] = [];
+  for (const o of ord) {
+    const l = linhas[linhas.length - 1];
+    if (l && l[0].p === o.p && l[0].y - o.y < 2) l.push(o); else linhas.push([o]);
+  }
+  const ex: Extrato = { conta: "", de: "", ate: "", saldo_ini: null, saldo_fim: null, movs: [], verificado: false, erros: [] };
+  let atual = "", saldo: number | null = null;
+  for (const l0 of linhas) {
+    const l = l0.slice().sort((a, b) => a.x - b.x);
+    const txt = espacos(l.map((o) => o.s).join(" "));
+    if (!ex.conta) { const m = txt.match(/CONTA:.*?\b(\d{6,})\b|\b(\d{6,})\b.*CONTA:/); if (m) ex.conta = m[1] || m[2]; }
+    const n = txt.match(/\bN\.\s+(\d{6,})\b/);
+    if (n) { atual = n[1]; continue; }
+    if (!ex.conta || atual !== ex.conta) continue;
+    const per = txt.match(/EXTRATO DE\s+(\d{4}\/\d{2}\/\d{2})\s+A\s+(\d{4}\/\d{2}\/\d{2})/);
+    if (per) { ex.de = dataAMD(per[1]); ex.ate = dataAMD(per[2]); continue; }
+    const col = (a: number, b: number) => numExtrato(l.filter((o) => o.x >= a && o.x < b).map((o) => o.s));
+    const desc = espacos(l.filter((o) => o.x >= 100 && o.x < 330).map((o) => o.s).join(" "));
+    if (/^SALDO INICIAL/.test(desc)) { ex.saldo_ini = col(500, 9999); saldo = ex.saldo_ini; continue; }
+    if (/^SALDO FINAL/.test(desc)) { ex.saldo_fim = col(500, 9999); continue; }
+    const dt = l.find((o) => o.x < 100 && /^\d{2}\.\d{2}\s+\d{2}\.\d{2}$/.test(o.s.trim()));
+    if (!dt) continue;
+    const deb = col(330, 415), cred = col(415, 500), sal = col(500, 9999);
+    if (deb == null && cred == null) { ex.erros.push("Linha sem valor: " + desc); continue; }
+    const montante = c2((cred || 0) - (deb || 0));
+    const [mes, dia] = dt.s.trim().split(/\s+/)[0].split(".");
+    let ano = +(ex.ate || ex.de).slice(0, 4);
+    if (ex.de && ex.ate && ex.de.slice(0, 4) !== ex.ate.slice(0, 4) && +mes >= +ex.de.slice(5, 7)) ano = +ex.de.slice(0, 4);
+    const { tipo, contraparte } = descritivoExtrato(desc, montante > 0);
+    ex.movs.push(M({ tipo, data: `${ano}-${mes}-${dia}`, montante, descritivo: desc, contraparte }));
+    if (saldo != null) saldo = c2(saldo + montante);
+    if (sal != null && saldo != null && Math.abs(sal - saldo) > 0.005) { ex.erros.push(`Saldo não bate em ${mes}.${dia} ${desc}: ${saldo} ≠ ${sal}`); saldo = sal; }
+  }
+  if (!ex.conta || !ex.de) ex.erros.push("Não parece um Extrato Combinado do Millennium");
+  if (ex.saldo_ini == null || ex.saldo_fim == null) ex.erros.push("Sem saldo inicial ou final");
+  else if (Math.abs(c2(ex.saldo_ini + ex.movs.reduce((s, m) => s + m.montante, 0)) - ex.saldo_fim) > 0.005) ex.erros.push("Saldo inicial + movimentos ≠ saldo final");
+  ex.verificado = !ex.erros.length && ex.movs.length > 0;
+  return ex;
+}
+
+/* ---------- Juntar alertas e extrato ----------
+   O extrato é a fonte certa do mês: cada alerta (Millennium ou MB WAY) que tenha o mesmo movimento no extrato passa a "duplicado".
+   1) mesmo valor, até 3 dias de diferença (5 nos débitos diretos previstos), o par mais próximo primeiro;
+   2) débito direto previsto sem par: mesmo credor (1.ª palavra) no extrato até 7 dias, mesmo que o valor mude;
+   3) débito direto previsto dentro do período do extrato (até 3 dias antes do fim) e sem par = não foi cobrado ("cancelado").
+   Alertas já marcados à mão como duplicado também ocupam um par. Nunca desfaz uma marcação. */
+export type MovBD = { id: string; origem: string; tipo: string; data: string; montante: number; estado: string; contraparte: string;
+  categoria_id?: string | null; categoria_manual?: boolean; nota?: string };
+export type Periodo = { de: string; ate: string };
+export type Juncao = { duplicados: { alerta: string; extrato: string }[]; cancelados: string[] };
+
+const dias = (a: string, b: string) => Math.abs(Date.parse(a + "T00:00:00Z") - Date.parse(b + "T00:00:00Z")) / 864e5;
+const somaDias = (a: string, n: number) => new Date(Date.parse(a + "T00:00:00Z") + n * 864e5).toISOString().slice(0, 10);
+const palavra1 = (s: string) => semAcentos(s).replace(/[^a-z0-9 ]/g, " ").trim().split(/\s+/)[0] || "";
+
+export function juntar(movs: MovBD[], periodos: Periodo[]): Juncao {
+  const out: Juncao = { duplicados: [], cancelados: [] };
+  if (!periodos.length) return out;
+  const ext = movs.filter((m) => m.origem === "extrato");
+  const perto = (d: string) => periodos.some((p) => d >= somaDias(p.de, -3) && d <= somaDias(p.ate, 3));
+  const alertas = movs.filter((m) => (m.origem === "millennium" || m.origem === "mbway") && m.estado !== "cancelado" && perto(m.data));
+  const usados = new Set<string>(), feitos = new Set<string>();
+  const ddPrev = (a: MovBD) => a.tipo === "debito_direto" && a.estado === "previsto";
+  const pares: [number, MovBD, MovBD][] = [];
+  for (const a of alertas) for (const e of ext) {
+    const d = dias(a.data, e.data);
+    if (Math.abs(a.montante - e.montante) < 0.005 && d <= (ddPrev(a) ? 5 : 3)) pares.push([d + (a.estado === "duplicado" ? -100 : 0), a, e]);
+  }
+  pares.sort((x, y) => x[0] - y[0]);
+  const casar = (a: MovBD, e: MovBD) => { usados.add(e.id); feitos.add(a.id); if (a.estado !== "duplicado") out.duplicados.push({ alerta: a.id, extrato: e.id }); };
+  for (const [, a, e] of pares) if (!feitos.has(a.id) && !usados.has(e.id)) casar(a, e);
+  for (const a of alertas.filter((a) => ddPrev(a) && !feitos.has(a.id))) {
+    const w = palavra1(a.contraparte);
+    const e = w && ext.filter((e) => !usados.has(e.id) && e.tipo === "debito_direto" && palavra1(e.contraparte) === w && dias(a.data, e.data) <= 7)
+      .sort((x, y) => dias(a.data, x.data) - dias(a.data, y.data))[0];
+    if (e) casar(a, e);
+    else if (periodos.some((p) => a.data >= p.de && a.data <= somaDias(p.ate, -3))) out.cancelados.push(a.id);
+  }
+  return out;
+}

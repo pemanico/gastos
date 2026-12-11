@@ -19,7 +19,7 @@ function vSheet(){
   }else{
     h+='<p class="note">'+esc(TIPOS_MOV[d.tipo]||d.tipo)+' · '+esc(dataPT(d.data))+(d.estado==='previsto'?' (data de cobrança)':'')+'</p>'+
       '<div class="big" style="color:'+(d.montante>0?'var(--pos)':'inherit')+'">'+(d.montante>0?'+':'−')+eur(Math.abs(d.montante))+'</div>'+
-      '<dl>'+(d.contra?'<dt>Entidade</dt><dd>'+esc(d.contra)+'</dd>':'')+(d.desc?'<dt>Descritivo</dt><dd>'+esc(d.desc)+'</dd>':'')+(d.iban?'<dt>IBAN</dt><dd>'+esc(d.iban)+'</dd>':'')+(d.ref?'<dt>Referência</dt><dd>'+esc(d.ref)+'</dd>':'')+'<dt>Origem</dt><dd>'+(d.origem==='mbway'?'Comprovativo MB WAY':'Alerta Millennium')+'</dd></dl>';
+      '<dl>'+(d.contra?'<dt>Entidade</dt><dd>'+esc(d.contra)+'</dd>':'')+(d.desc?'<dt>Descritivo</dt><dd>'+esc(d.desc)+'</dd>':'')+(d.iban?'<dt>IBAN</dt><dd>'+esc(d.iban)+'</dd>':'')+(d.ref?'<dt>Referência</dt><dd>'+esc(d.ref)+'</dd>':'')+'<dt>Origem</dt><dd>'+(ORIGENS_MOV[d.origem]||d.origem)+'</dd></dl>';
     if(d.estado==='previsto'||d.estado==='cancelado')h+='<label class="chk"><input type="checkbox" data-act="naocobrado"'+(d.estado==='cancelado'?' checked':'')+'> Não foi cobrado (o banco não concretizou o débito)</label>';
     h+='<label class="chk"><input type="checkbox" data-act="duplicado"'+(d.estado==='duplicado'?' checked':'')+'> Duplicado (o mesmo movimento já aparece noutro alerta)</label>';
   }

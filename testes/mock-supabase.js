@@ -8,9 +8,12 @@
     {id:'m3',gmail_id:'g3',origem:'millennium',tipo:'transf_agendada',data:m+'01',montante:-35,estado:'efetivo',descritivo:'Transferência semanal agendada',contraparte:'',iban:'PT50003300000000000006305',ref:'',categoria_id:'c4',categoria_manual:false,nota:''},
     {id:'m4',gmail_id:'g4',origem:'mbway',tipo:'mbway',data:m+'01',montante:-1,estado:'efetivo',descritivo:'MB WAY · Transferência realizada · Teste',contraparte:'MARIA <b>EXEMPLO</b>',iban:'',ref:'x',categoria_id:'c2',categoria_manual:false,nota:''},
     {id:'m5',gmail_id:'g5',origem:'millennium',tipo:'debito_direto',data:'2099-01-05',montante:-19.99,estado:'previsto',descritivo:'Débito direto DIGI',contraparte:'DIGI',iban:'',ref:'2',categoria_id:'c2',categoria_manual:false,nota:''},
+    {id:'m7',gmail_id:null,origem:'extrato',tipo:'compra',data:m+'03',montante:-12.5,estado:'efetivo',descritivo:'COMPRA 0521 LOJA EXTRATO',contraparte:'LOJA EXTRATO',iban:'',ref:'',categoria_id:'c2',categoria_manual:false,nota:''},
+    {id:'m8',gmail_id:'g8',origem:'mbway',tipo:'mbway',data:m+'03',montante:-12.5,estado:'duplicado',descritivo:'MB WAY · Compra',contraparte:'ALERTA DUPLICADO',iban:'',ref:'',categoria_id:'c2',categoria_manual:false,nota:''},
     {id:'m6',gmail_id:'g6',origem:'millennium',tipo:'credito_transf',data:ant,montante:50,estado:'efetivo',descritivo:'Transferência recebida',contraparte:'',iban:'',ref:'',categoria_id:'c5',categoria_manual:false,nota:''}];
   const T={movimentos:MOVS,categorias:CATS,regras:[{id:'r1',campo:'iban',operador:'termina',padrao:'6305',sinal:null,min:null,max:null,prioridade:10,categoria_id:'c4'}],
     emails:[{gmail_id:'e1',remetente:'ALERTAS.CLIENTES@millenniumbcp.pt',assunto:'ALERTA MILLENNIUMBCP',recebido_em:new Date().toISOString(),corpo:'Informamos que foi efetuada uma compra com o cartão…',tipo:'desconhecido'}],
+    extratos:window.__extrato?[{gmail_id:'x1',nome:'EXTRATO.pdf',de:m+'01',ate:new Date(hoje.getFullYear(),hoje.getMonth()+1,0,12).toISOString().slice(0,10),verificado:true,erros:[],n:1},{gmail_id:'x2',nome:'MAU.pdf',de:null,ate:null,verificado:false,erros:['Saldo não bate'],n:0}]:[],
     sincronizacoes:window.__semSinc?[]:[{em:new Date().toISOString(),recebidos:3,novos:1,origem:'apps-script'}]};
   window.__calls=[];
   const q=(t,data)=>{const p=()=>Promise.resolve({data,error:null});

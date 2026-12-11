@@ -1,7 +1,7 @@
 // Testes da lógica pura da Edge Function (sem rede). Correr: node --experimental-strip-types testes/logica.test.mjs
 // Amostras reais do Gmail com números de conta, IBANs, nomes e telefones trocados.
 import assert from "node:assert/strict";
-import { lerEmail, valorPT, dataAMD, categorizar, bate, jsonMBWay, limparComerciante } from "../supabase/functions/gastos/logica.ts";
+import { lerEmail, valorPT, dataAMD, categorizar, bate, jsonMBWay, limparComerciante, lerExtrato, descritivoExtrato, juntar } from "../supabase/functions/gastos/logica.ts";
 
 const AVISO = "\n\nAVISO. Se receber um e-mail por engano, agradecemos devolução e aviso ao remetente ou para misaddressed.mail@millenniumbcp.pt e a sua eliminação sem reprodução. no valor de 99,99 EUR\nWARNING. If you believe…";
 const MIL = (corpo, assunto = "ALERTA MILLENNIUMBCP") => ({ gmail_id: "x", remetente: "ALERTAS.CLIENTES@millenniumbcp.pt", assunto, recebido_em: "2026-12-10T07:50:29Z", corpo: corpo + AVISO });
@@ -91,5 +91,72 @@ t("regras e categorias", () => {
   assert.equal(categorizar(m({}), regras, cats), "od");
   assert.equal(bate({ campo: "qualquer", operador: "contem", padrao: "", categoria_id: "x" }, m({})), false, "regra vazia não bate em tudo");
   assert.equal(limparComerciante("compra 4540 leroy merlin amadora"), "leroy merlin amadora");
+});
+
+// Extrato Combinado: pedaços de texto com posição como os devolve o pdf.js, com a disposição real e dados inventados.
+const P = (p, y, ...xs) => xs.map(([x, s]) => ({ p, x, y, s }));
+const mov = (p, y, data, desc, cols) => [...P(p, y + 0.8, [114.5, desc]), ...P(p, y, [56.7, data + " " + data], ...cols)];
+const EXTRATO = [
+  ...P(1, 775.2, [69.1, "26/12/31"], [370.9, "100000001"]), ...P(1, 775, [304, "CONTA:"]),
+  ...P(1, 454.7, [79.4, "DEPOSITOS"], [382.7, "2"], [392.3, "343.12"]),
+  ...P(2, 775.2, [69.1, "26/12/31"], [370.9, "100000001"], [507.4, "PAG:"]), ...P(2, 775, [304, "CONTA:"]),
+  ...P(2, 584.3, [56.7, "CONTA MILLENNIUM"], [448.1, "MOEDA:"]), ...P(2, 583.4, [208.9, "N."], [219.1, "100000001"]),
+  ...P(2, 565.2, [56.7, "EXTRATO DE"], [113.7, "2026/12/01"], [173.4, "A"], [184.2, "2027/01/02"]),
+  ...P(2, 538.1, [117.3, "DESCRITIVO"], [355.1, "DEBITO"], [427.3, "CREDITO"], [528.6, "SALDO"]),
+  ...P(2, 528.5, [518.6, "1"], [528.3, "594.22"]), ...P(2, 527.6, [114.1, "SALDO INICIAL"]),
+  ...mov(2, 516.4, "12.02", "COMPRA 0521 SUPERMERCADO EXEMPLO LISBOA", [[361.1, "72.68"], [518.4, "1"], [528, "521.54"]]),
+  ...mov(2, 505.4, "12.03", "COMPRA 0521 LOJA ONLINE 92300 PARIS", [[346.7, "1"], [356.3, "525.97"], [532.8, "4.43 -"]]),
+  ...mov(2, 494.5, "12.04", "DD ENERGIA EXEMPLO - 00494669 PT67106686", [[361.1, "94.57"], [528, "99.00 -"]]),
+  ...P(2, 112.3, [117.3, "A TRANSPORTAR"], [528.1, "99.00 -"]),
+  ...P(3, 775.2, [69.1, "26/12/31"], [370.9, "100000001"]), ...P(3, 696.3, [528.2, "99.00 -"]), ...P(3, 695.3, [115.5, "TRANSPORTE"]),
+  ...mov(3, 680, "12.29", "TRANSFERENCIA - VENCIMENTO", [[424.6, "2"], [434.3, "100.00"], [518.4, "2"], [528, "001.00"]]),
+  ...mov(3, 669, "01.02", "TRF P/ Poupanca - Pe de meia", [[361.1, "35.00"], [518.4, "1"], [528, "966.00"]]),
+  ...P(3, 658.2, [518.3, "1"], [527.9, "966.00"]), ...P(3, 657.6, [114.1, "SALDO FINAL"]),
+  ...P(3, 569.8, [56.7, "CONTA APPARTE"]), ...P(3, 568.9, [208.9, "N."], [219.1, "200000002"]),
+  ...P(3, 533.7, [56.7, "EXTRATO DE"], [113.7, "2026/12/01"], [173.4, "A"], [184.2, "2027/01/02"]),
+  ...mov(3, 484.9, "12.02", "TRF DE Transferencia Pe de meia", [[439.1, "35.00"], [528, "670.00"]]),
+];
+t("extrato combinado: só a conta à ordem, milhares partidos, saldo negativo, viragem do ano", () => {
+  const e = lerExtrato(EXTRATO);
+  assert.deepEqual(e.erros, []); assert.equal(e.verificado, true);
+  assert.equal(e.conta, "100000001"); assert.equal(e.de, "2026-12-01"); assert.equal(e.ate, "2027-01-02");
+  assert.equal(e.saldo_ini, 1594.22); assert.equal(e.saldo_fim, 1966);
+  assert.deepEqual(e.movs.map((m) => [m.data, m.montante, m.tipo]), [
+    ["2026-12-02", -72.68, "compra"], ["2026-12-03", -1525.97, "compra"], ["2026-12-04", -94.57, "debito_direto"],
+    ["2026-12-29", 2100, "transf_recebida"], ["2027-01-02", -35, "transf_enviada"]]);
+  assert.equal(e.movs[0].contraparte, "SUPERMERCADO EXEMPLO LISBOA"); assert.equal(e.movs[2].contraparte, "ENERGIA EXEMPLO");
+});
+t("extrato combinado: saldo que não bate é erro", () => {
+  const e = lerExtrato(EXTRATO.map((o) => o.s === "72.68" ? { ...o, s: "72.86" } : o));
+  assert.equal(e.verificado, false); assert.ok(e.erros.some((x) => /Saldo não bate/.test(x)));
+});
+t("descritivos do extrato", () => {
+  const d = (s, c = false) => descritivoExtrato(s, c);
+  assert.deepEqual(d("PAG BXVAL- 0521 VIAVERDE"), { tipo: "pagamento", contraparte: "VIAVERDE" });
+  assert.deepEqual(d("MBW 0521 PAG-ESTADO 167626788406006"), { tipo: "mbway", contraparte: "PAG-ESTADO" });
+  assert.deepEqual(d("PAGSERV SEGURADORA EXEMPLO, SA 21404/320144210"), { tipo: "pagamento", contraparte: "SEGURADORA EXEMPLO, SA" });
+  assert.deepEqual(d("TRF. P/O CENTRO EXEMPLO CFP", true), { tipo: "transf_recebida", contraparte: "CENTRO EXEMPLO CFP" });
+  assert.deepEqual(d("LEV ATM 0521 CGD MANGUALDE"), { tipo: "levantamento", contraparte: "CGD MANGUALDE" });
+  assert.equal(d("COM.MAN.CONTA PACOTE CLIENTE FREQUENTE 102026").tipo, "comissao");
+  assert.equal(d("IMPOSTO DO SELO").tipo, "comissao");
+});
+t("juntar alertas com o extrato", () => {
+  const m = (id, origem, data, montante, o = {}) => Object.assign({ id, origem, tipo: "x", data, montante, estado: "efetivo", contraparte: "" }, o);
+  const movs = [
+    m("a35a", "millennium", "2026-12-07", -35, { tipo: "transf_agendada" }), m("a35b", "millennium", "2026-12-14", -35, { tipo: "transf_agendada" }),
+    m("e35a", "extrato", "2026-12-07", -35), m("e35b", "extrato", "2026-12-15", -35),
+    m("aMB", "mbway", "2026-12-10", -1), m("eMB", "extrato", "2026-12-11", -1),
+    m("aDD", "millennium", "2026-12-05", -94.57, { tipo: "debito_direto", estado: "previsto", contraparte: "Gold Energy, S.A." }),
+    m("eDD", "extrato", "2026-12-09", -97.1, { tipo: "debito_direto", contraparte: "GOLD ENERGY" }),
+    m("aDD2", "millennium", "2026-12-12", -26.98, { tipo: "debito_direto", estado: "previsto", contraparte: "Solinca" }),
+    m("aDD3", "millennium", "2026-12-30", -10, { tipo: "debito_direto", estado: "previsto", contraparte: "Fim" }),
+    m("aSo", "millennium", "2026-12-20", -50, { tipo: "transf_enviada" }),
+    m("aFora", "millennium", "2027-02-01", -35, { tipo: "transf_agendada" }),
+  ];
+  const r = juntar(movs, [{ de: "2026-12-01", ate: "2026-12-31" }]);
+  assert.deepEqual(r.duplicados.sort((x, y) => x.alerta < y.alerta ? -1 : 1), [
+    { alerta: "a35a", extrato: "e35a" }, { alerta: "a35b", extrato: "e35b" }, { alerta: "aDD", extrato: "eDD" }, { alerta: "aMB", extrato: "eMB" }]);
+  assert.deepEqual(r.cancelados, ["aDD2"], "Solinca sem cobrança no extrato; aDD3 fica (perto do fim do período)");
+  assert.deepEqual(juntar(movs, []), { duplicados: [], cancelados: [] });
 });
 console.log(n + " testes OK");

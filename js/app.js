@@ -70,6 +70,7 @@ root.addEventListener('click',async e=>{
   if(a==='mesant'){U.mes=somaMes(U.mes,-1);return render()}
   if(a==='messeg'){if(U.mes<mesDe(hoje()))U.mes=somaMes(U.mes,1);return render()}
   if(a==='mestodos'){U.mesTodos=!U.mesTodos;return render()}
+  if(a==='verdup'){U.verDup=!U.verDup;return render()}
   if(a==='okaviso'){U.aviso='';return render()}
   if(a==='novo')return novoMov();
   if(a==='fechar'){U.draft=null;U.catDraft=null;U.del=false;return render()}

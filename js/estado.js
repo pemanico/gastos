@@ -16,8 +16,9 @@ const numPT=s=>{const t=String(s??'').trim().replace(/\s|€/g,'');if(!t)return 
 const M=o=>Object.assign({id:uid(),gmail:'',origem:'manual',tipo:'manual',data:hoje(),montante:0,estado:'efetivo',desc:'',contra:'',iban:'',ref:'',cat:'',catMan:false,nota:''},o);
 const GRUPOS={despesa:'Despesa',credito:'Crédito',fora:'Fora dos totais'};
 const ESTADOS={efetivo:'Efetivo',previsto:'Previsto',cancelado:'Não foi cobrado',duplicado:'Duplicado'};
-const TIPOS_MOV={credito_transf:'Transferência recebida',transf_enviada:'Transferência enviada',transf_agendada:'Transferência agendada',debito_direto:'Débito direto',mbway:'MB WAY',antigo:'Alerta antigo',manual:'Posto à mão'};
+const TIPOS_MOV={credito_transf:'Transferência recebida',transf_enviada:'Transferência enviada',transf_agendada:'Transferência agendada',debito_direto:'Débito direto',mbway:'MB WAY',antigo:'Alerta antigo',manual:'Posto à mão',compra:'Compra com cartão',pagamento:'Pagamento',levantamento:'Levantamento',comissao:'Comissão ou imposto',transf_recebida:'Transferência recebida',credito:'Crédito',outro:'Outro'};
 
 // S: dados (vêm da Supabase). U: estado da interface (nunca se guarda).
-const S={movs:[],cats:[],regras:[],emails:[],sinc:null};
+const ORIGENS_MOV={millennium:'Alerta Millennium',mbway:'Comprovativo MB WAY',extrato:'Extrato Combinado',manual:'Posto à mão',csv:'Extrato CSV'};
+const S={movs:[],cats:[],regras:[],emails:[],sinc:null,extratos:[]};
 const U={vista:null,mes:mesDe(hoje()),cat:'',q:'',draft:null,parecidos:false,menu:false,aviso:'',ocupado:''};

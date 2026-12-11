@@ -10,6 +10,7 @@ App **pessoal** do Pedro (Ordep) para ver despesas e créditos da conta Millenni
 
 ## Fluxo dos dados
 Gmail → **Google Apps Script** na conta do Pedro (de hora a hora; `apps-script/Codigo.gs`) → POST para a Edge Function `gastos` com `x-ingest-token` → emails em bruto em `emails` + movimentos em `movimentos` → app.
+- **Extrato Combinado** (PDF mensal de banco@millenniumbcp.pt, sem password, chega ~dia 2 do mês seguinte): o Apps Script (`enviarExtratos_`, dentro de `sincronizar`) envia cada um uma vez em base64 (ids enviados nas propriedades do script; só os recebidos depois de 15/12/2026, porque o Pedro só quer dados desde dezembro). A função tira o texto com `npm:unpdf` (`extrato.ts`), lê-o com `lerExtrato` (`logica.ts`) e grava em `extratos` (com os pedaços de texto, para reprocessar sem o PDF) e em `movimentos` (`origem` extrato, `extrato_id`, id fixo por hash). Só grava movimentos se o saldo bater linha a linha e do inicial ao final. Depois `juntar()` marca como `duplicado` os alertas que o extrato já tem e como `cancelado` os débitos diretos previstos que não aparecem. Um mês com extrato verificado aparece como "Fechado com o Extrato Combinado"; sem ele, "Provisório".
 - Porquê Apps Script e não OAuth na função: um refresh token do Gmail guardado na Supabase lê o Gmail todo se vazar; o código do Apps Script só deixa injetar movimentos. E não há projeto GCP nem renovação de tokens.
 - A app mostra o código do Apps Script já preenchido (Conta → Ligar o Gmail): lê `apps-script/Codigo.gs` do próprio site e troca `__URL__`, `__ANON__` e `__CODIGO__` (RPC `ingest_token`, só para o dono).
 - O Apps Script envia sempre um pedido, mesmo sem emails: cada pedido grava uma linha em `sincronizacoes`, e a app avisa se a última tiver mais de 36 h. Este tráfego também evita que a Supabase gratuita pause o projeto.
@@ -23,7 +24,7 @@ Gmail → **Google Apps Script** na conta do Pedro (de hora a hora; `apps-script
 | `js/*.js` | Scripts clássicos, âmbito global, **a ordem importa**: `estado` (utilitários, `M`, `S`, `U`) → `nuvem` (Supabase, `toRow`/`fromRow`, `carregar`, `chamar`, `reprocessar`, login, `demo()`) → `servicos` (`conta`, `cobrado`, `previstoFuturo`, `resumo`, `regraDe`, `guardarMov`) → `vistas` (`vInicio`, `vTop`, `linha`, `VISTAS`, `vNav`, tema) → `ficha` (`vSheet`, categoria, `gerarScript`, `exportarCSV`) → `app` (render, histórico, eventos, sessão — último). |
 | `config.js` | URL + anon key. Vazio = modo de demonstração com dados inventados. |
 | `supabase/schema.sql` | Esquema completo e idempotente. |
-| `supabase/functions/gastos/` | `index.ts` (HTTP, ingestão, `reprocessar`), `logica.ts` (parser e regras, lógica pura). |
+| `supabase/functions/gastos/` | `index.ts` (HTTP, ingestão, extratos, junção, `reprocessar`), `logica.ts` (parser dos alertas, `lerExtrato`, `juntar`, regras; lógica pura), `extrato.ts` (PDF → pedaços com `npm:unpdf@3.0.0`). |
 | `apps-script/Codigo.gs` | Script do Gmail (modelo com marcadores). |
 
 ### Base de dados (RLS "do próprio" em tudo)
@@ -32,6 +33,8 @@ Gmail → **Google Apps Script** na conta do Pedro (de hora a hora; `apps-script
 - `emails`: em bruto, escritos só pela função (RLS só select). `tipo`: credito_transf, transf_enviada, transf_agendada, debito_direto, saldo, antigo, mbway, ignorado, desconhecido. O corpo dos alertas do banco é guardado sem o aviso legal.
 - `movimentos`: `montante` com sinal (negativo = despesa), `estado` (efetivo | previsto | cancelado | duplicado), `categoria_manual` (a categoria posta à mão ganha sempre às regras), `gmail_id` (único; nulo nos postos à mão), `origem` (millennium | mbway | manual | csv).
 - `sincronizacoes`: uma linha por pedido do Apps Script.
+- `extratos`: um por email (gmail_id), período `de`/`ate`, saldos, `verificado`, `erros`, `pedacos` (jsonb). RLS só select. `movimentos.extrato_id` com `on delete cascade`.
+- `semear_extrato(u)`: categoria Levantamentos + regras para os descritivos do extrato (pe de meia → interna, vencimento → salário, comissões/imposto do selo, lev atm, Via Verde/Brisa/combustível, supermercados). A regra com o nome do Pedro (→ interna) existe só na base de dados, não no repo.
 - Vault `gastos_ingest`: código do Apps Script. `ingest_dono(t)` (só service_role) valida-o e devolve o utilizador; `ingest_token()` mostra-o ao dono.
 
 ### Regras de negócio
@@ -47,13 +50,14 @@ Gmail → **Google Apps Script** na conta do Pedro (de hora a hora; `apps-script
 
 ## Como trabalhar aqui
 - Commits: `git -c user.name="Claude" -c user.email="noreply@anthropic.com" commit` com os trailers pedidos na sessão; push `git -c push.negotiate=true push origin main`.
-- Deploy da função pelo conector Supabase (`deploy_edge_function`, nome `gastos`, entrypoint `index.ts`, verify_jwt true) **com os 2 ficheiros** (index.ts, logica.ts).
+- Deploy da função pelo conector Supabase (`deploy_edge_function`, nome `gastos`, entrypoint `index.ts`, verify_jwt true) **com os 3 ficheiros** (index.ts, logica.ts, extrato.ts).
 - Migrações pelo conector (`apply_migration`) e o mesmo SQL em `supabase/schema.sql`. O conector pede confirmação ao Pedro quando há `drop`.
 - Testes sem rede: `node --experimental-strip-types testes/logica.test.mjs` (parser com amostras reais anonimizadas); `for f in js/*.js; do node --check $f; done`; UI: `NODE_PATH=$(npm root -g) node testes/ui.test.mjs` (Playwright + Chrome, mock do supabase-js em `testes/mock-supabase.js`, capturas em /tmp/gastos-capturas).
 - O container das sessões Claude não chega a `*.supabase.co` por HTTP: testar a função a partir da base de dados (`net.http_post`) ou pelos logs.
 
 ## Pendentes / decisões
-- **Cobertura**: desde 2022 o Millennium não manda alertas de compras com cartão nem levantamentos. Alertas de cartão ativados a 10/12/2026; formato ainda desconhecido. Quando chegar um, aparece em "Emails não percebidos": acrescentar o padrão em `logica.ts` + teste, publicar a função e reprocessar. Plano B: importar o extrato CSV (origem `csv`, ainda por fazer).
+- Layout do extrato (pdf.js): descritivo ~1 pt acima da linha da data `MM.DD MM.DD` (x 56,7); DEBITO x 330–415, CREDITO 415–500, SALDO ≥500; milhares num pedaço à parte; saldo negativo termina em " -"; a 1.ª conta (cabeçalho `CONTA:`) é a à ordem, a secção `N. <conta>` muda de conta (a Apparte é ignorada). O teste usa pedaços inventados; o extrato real de novembro deu 90 movimentos com saldo certo.
+- **Cobertura**: desde 2022 o Millennium não manda alertas de compras com cartão nem levantamentos. Alertas de cartão ativados a 10/12/2026; formato ainda desconhecido. Quando chegar um, aparece em "Emails não percebidos": acrescentar o padrão em `logica.ts` + teste, publicar a função e reprocessar. O Extrato Combinado cobre o cartão no fecho do mês; os alertas de cartão só fazem falta para ver o mês corrente.
 - MB WAY: só se viu `operationType` 101 (transferência enviada). Falta confirmar recebidas, compras e se o banco manda também um alerta da mesma operação (se mandar, marcar um como duplicado; dedupe automático por fazer).
 - Créditos de transferência não dizem quem pagou: salário vs. reembolso só com regra por valor (ex.: crédito ≥ 1.500 € → Salário).
 - Ativar "leaked password protection" na Auth.

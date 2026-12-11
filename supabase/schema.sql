@@ -176,3 +176,75 @@ create index if not exists sinc_user on public.sincronizacoes(user_id, em desc);
 alter table public.sincronizacoes enable row level security;
 drop policy if exists "sincronizações do próprio (ler)" on public.sincronizacoes;
 create policy "sincronizações do próprio (ler)" on public.sincronizacoes for select to authenticated using (user_id = (select auth.uid()));
+
+/* ---------- Extrato Combinado (PDF mensal) ---------- */
+-- Um extrato por email. Os pedaços de texto do PDF ficam guardados para se poder voltar a ler sem o PDF.
+create table if not exists public.extratos (
+  gmail_id      text primary key,
+  user_id       uuid not null references auth.users(id) on delete cascade,
+  recebido_em   timestamptz not null,
+  nome          text not null default '',
+  conta         text not null default '',
+  de            date,
+  ate           date,
+  saldo_ini     numeric(12,2),
+  saldo_fim     numeric(12,2),
+  n             int not null default 0,
+  verificado    boolean not null default false,
+  erros         jsonb not null default '[]',
+  pedacos       jsonb not null default '[]',
+  processado_em timestamptz not null default now()
+);
+create index if not exists extratos_user on public.extratos(user_id, ate desc);
+alter table public.extratos enable row level security;
+drop policy if exists "extratos do próprio (ler)" on public.extratos;
+create policy "extratos do próprio (ler)" on public.extratos for select to authenticated using (user_id = (select auth.uid()));
+
+alter table public.movimentos add column if not exists extrato_id text references public.extratos(gmail_id) on delete cascade;
+create index if not exists movimentos_extrato on public.movimentos(extrato_id) where extrato_id is not null;
+alter table public.movimentos drop constraint if exists movimentos_origem_check;
+alter table public.movimentos add constraint movimentos_origem_check check (origem in ('millennium','mbway','extrato','manual','csv'));
+
+-- Categorias e regras para os descritivos do extrato (também para quem já existe).
+create or replace function public.semear_extrato(u uuid) returns void language plpgsql security definer set search_path = '' as $$
+declare c_int uuid; c_sal uuid; c_com uuid; c_tra uuid; c_sup uuid; c_din uuid;
+begin
+  if exists (select 1 from public.regras where user_id = u and padrao = 'pe de meia') then return; end if;
+  insert into public.categorias (user_id, nome, grupo, cor, ordem)
+    select u, 'Levantamentos', 'despesa', '#57534e', 97
+    where not exists (select 1 from public.categorias where user_id = u and nome = 'Levantamentos');
+  select id into c_int from public.categorias where user_id=u and nome='Transferência interna';
+  select id into c_sal from public.categorias where user_id=u and nome='Salário';
+  select id into c_com from public.categorias where user_id=u and nome='Comissões bancárias';
+  select id into c_tra from public.categorias where user_id=u and nome='Transportes e combustível';
+  select id into c_sup from public.categorias where user_id=u and nome='Supermercado';
+  select id into c_din from public.categorias where user_id=u and nome='Levantamentos';
+  insert into public.regras (user_id, campo, operador, padrao, sinal, prioridade, categoria_id)
+  select u, campo, operador, padrao, sinal, prioridade, cat from (values
+    ('descritivo','contem','pe de meia',null::text,10,c_int),
+    ('descritivo','contem','vencimento','credito',20,c_sal),
+    ('descritivo','contem','com.man','debito',30,c_com),
+    ('descritivo','contem','imposto selo','debito',30,c_com),
+    ('descritivo','contem','imposto do selo','debito',30,c_com),
+    ('descritivo','contem','custo de servico','debito',30,c_com),
+    ('descritivo','contem','lev atm','debito',30,c_din),
+    ('contraparte','contem','viaverde',null,60,c_tra),
+    ('contraparte','contem','brisa',null,60,c_tra),
+    ('contraparte','contem','est servico',null,60,c_tra),
+    ('contraparte','contem','galp',null,60,c_tra),
+    ('contraparte','contem','repsol',null,60,c_tra),
+    ('contraparte','contem','continente',null,60,c_sup),
+    ('contraparte','contem','pingo doce',null,60,c_sup),
+    ('contraparte','contem','lidl',null,60,c_sup),
+    ('contraparte','contem','intermarche',null,60,c_sup),
+    ('contraparte','contem','mercadona',null,60,c_sup),
+    ('contraparte','contem','auchan',null,60,c_sup),
+    ('contraparte','contem','minipreco',null,60,c_sup),
+    ('contraparte','contem','aldi',null,60,c_sup)
+  ) v(campo, operador, padrao, sinal, prioridade, cat) where cat is not null;
+end $$;
+revoke execute on function public.semear_extrato(uuid) from public, anon, authenticated;
+create or replace function public.semear_novo() returns trigger language plpgsql security definer set search_path = '' as $$
+begin perform public.semear(new.id); perform public.semear_extrato(new.id); return new; end $$;
+revoke execute on function public.semear_novo() from public, anon, authenticated;
+select public.semear_extrato(id) from auth.users;

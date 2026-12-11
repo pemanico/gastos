@@ -12,6 +12,7 @@ async function abrir(w, opts = {}) {
   const page = await browser.newPage({ viewport: { width: w, height: 900 }, colorScheme: opts.escuro ? 'dark' : 'light' });
   const erros = []; page.on('pageerror', e => erros.push(String(e)));
   if (opts.semSinc) await page.addInitScript(() => { window.__semSinc = true });
+  if (opts.extrato) await page.addInitScript(() => { window.__extrato = true });
   if (opts.semSessao) await page.addInitScript(() => { window.__semSessao = true });
   await page.route('**/*', async r => {
     const u = r.request().url();
@@ -98,6 +99,28 @@ async function abrir(w, opts = {}) {
   const l = (await page.evaluate(() => __calls)).find(c => c[0] === 'login');
   ok(l && l[1].password === 'Segredo-123' && l[1].email === 'eu@exemplo.pt', 'login envia email e palavra-passe escritos');
   ok(erros.length === 0, 'sem erros (login): ' + erros.join(' | '));
+}
+// 3c. Extrato Combinado: mês provisório vs fechado, duplicados escondidos
+{
+  const { page, erros } = await abrir(400);
+  let txt = await page.innerText('body');
+  ok(/Provisório: só alertas/.test(txt), 'sem extrato o mês é provisório');
+  ok(/LOJA EXTRATO/.test(txt) && !/ALERTA DUPLICADO/.test(txt), 'alerta duplicado não aparece nos últimos movimentos');
+  await page.click('.nav [data-act="ir-movimentos"]'); await page.waitForTimeout(100);
+  ok(!/ALERTA DUPLICADO/.test(await page.innerText('.wrap >> nth=1')), 'duplicado escondido em Movimentos');
+  await page.click('[data-act="verdup"]'); await page.waitForTimeout(100);
+  ok(/ALERTA DUPLICADO/.test(await page.innerText('body')), 'botão Duplicados mostra-os');
+  await page.click('[data-open="m7"]'); await page.waitForTimeout(100);
+  ok(/Extrato Combinado/.test(await page.innerText('.pn')), 'ficha mostra a origem extrato');
+  ok(erros.length === 0, 'sem erros (extrato): ' + erros.join(' | '));
+}
+{
+  const { page, erros } = await abrir(400, { extrato: true });
+  const txt = await page.innerText('body');
+  ok(/Fechado com o Extrato Combinado/.test(txt), 'com extrato verificado o mês está fechado');
+  ok(/MAU\.pdf.*não bate certo/.test(txt), 'extrato que não bate dá aviso');
+  await page.screenshot({ path: OUT + '/inicio-extrato-400.png', fullPage: true });
+  ok(erros.length === 0, 'sem erros (extrato fechado): ' + erros.join(' | '));
 }
 // 4. Nomes globais que colidem com window
 {

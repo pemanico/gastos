@@ -20,14 +20,15 @@ const ok=async p=>{const {data,error}=await p;if(error)throw error;return data};
 async function tudo(fazer){const out=[];for(let de=0;;de+=1000){const d=await ok(fazer().range(de,de+999));out.push(...d);if(d.length<1000)return out}}
 async function carregar(){
   try{
-    const [movs,cats,regras,emails,sinc]=await Promise.all([
+    const [movs,cats,regras,emails,sinc,extratos]=await Promise.all([
       tudo(()=>sb.from('movimentos').select('*').order('data',{ascending:false}).order('created_at',{ascending:false})),
       ok(sb.from('categorias').select('*').order('ordem')),
       ok(sb.from('regras').select('*').order('prioridade')),
       // Dos emails só interessa o que a app não percebeu (para mostrar e corrigir o parser).
       ok(sb.from('emails').select('gmail_id,remetente,assunto,recebido_em,corpo,tipo,motivo').eq('tipo','desconhecido').order('recebido_em',{ascending:false}).limit(50)),
-      ok(sb.from('sincronizacoes').select('em,recebidos,novos,origem').order('em',{ascending:false}).limit(1))]);
-    S.movs=movs.map(fromRow);S.cats=cats.map(catFromRow);S.regras=regras.map(regraFromRow);S.emails=emails;S.sinc=sinc[0]||null;saveMsg='';
+      ok(sb.from('sincronizacoes').select('em,recebidos,novos,origem').order('em',{ascending:false}).limit(1)),
+      ok(sb.from('extratos').select('gmail_id,nome,de,ate,verificado,erros,n,recebido_em').order('ate',{ascending:false}).limit(36))]);
+    S.movs=movs.map(fromRow);S.cats=cats.map(catFromRow);S.regras=regras.map(regraFromRow);S.emails=emails;S.sinc=sinc[0]||null;S.extratos=extratos;saveMsg='';
   }catch(e){saveMsg='Erro ao carregar: '+(e.message||e)}
   pronto=true;render();
 }
