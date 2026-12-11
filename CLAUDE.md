@@ -57,3 +57,5 @@ Gmail → **Google Apps Script** na conta do Pedro (de hora a hora; `apps-script
 - MB WAY: só se viu `operationType` 101 (transferência enviada). Falta confirmar recebidas, compras e se o banco manda também um alerta da mesma operação (se mandar, marcar um como duplicado; dedupe automático por fazer).
 - Créditos de transferência não dizem quem pagou: salário vs. reembolso só com regra por valor (ex.: crédito ≥ 1.500 € → Salário).
 - Ativar "leaked password protection" na Auth.
+- banco@millenniumbcp.pt "Documentos em formato digital" traz PDFs "Nota de Lançamento" (irregulares, duplicam MB WAY). Hoje são ignorados (assunto sem "ALERTA"); se um dia forem lidos, deduplicar por valor e data.
+- O MB WAY de teste (1 €) não gerou alerta do banco: para já não há duplicação MB WAY ↔ alertas.
